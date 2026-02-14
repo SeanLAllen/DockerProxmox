@@ -1,38 +1,57 @@
-import { type User, type InsertUser } from "@shared/schema";
-import { randomUUID } from "crypto";
-
-// modify the interface with any CRUD methods
-// you might need
+import { type SshHost, type InsertSshHost, sshHosts } from "@shared/schema";
+import { db } from "./db";
+import { eq } from "drizzle-orm";
 
 export interface IStorage {
-  getUser(id: string): Promise<User | undefined>;
-  getUserByUsername(username: string): Promise<User | undefined>;
-  createUser(user: InsertUser): Promise<User>;
+  getHosts(): Promise<SshHost[]>;
+  getHost(id: string): Promise<SshHost | undefined>;
+  getDefaultHost(): Promise<SshHost | undefined>;
+  createHost(host: InsertSshHost): Promise<SshHost>;
+  updateHost(id: string, host: Partial<InsertSshHost>): Promise<SshHost | undefined>;
+  deleteHost(id: string): Promise<void>;
+  setDefaultHost(id: string): Promise<void>;
 }
 
-export class MemStorage implements IStorage {
-  private users: Map<string, User>;
-
-  constructor() {
-    this.users = new Map();
+export class DatabaseStorage implements IStorage {
+  async getHosts(): Promise<SshHost[]> {
+    return db.select().from(sshHosts);
   }
 
-  async getUser(id: string): Promise<User | undefined> {
-    return this.users.get(id);
+  async getHost(id: string): Promise<SshHost | undefined> {
+    const [host] = await db.select().from(sshHosts).where(eq(sshHosts.id, id));
+    return host;
   }
 
-  async getUserByUsername(username: string): Promise<User | undefined> {
-    return Array.from(this.users.values()).find(
-      (user) => user.username === username,
-    );
+  async getDefaultHost(): Promise<SshHost | undefined> {
+    const [host] = await db.select().from(sshHosts).where(eq(sshHosts.isDefault, true));
+    if (host) return host;
+    const all = await this.getHosts();
+    return all[0];
   }
 
-  async createUser(insertUser: InsertUser): Promise<User> {
-    const id = randomUUID();
-    const user: User = { ...insertUser, id };
-    this.users.set(id, user);
-    return user;
+  async createHost(host: InsertSshHost): Promise<SshHost> {
+    const existing = await this.getHosts();
+    const isFirst = existing.length === 0;
+    const [created] = await db.insert(sshHosts).values({
+      ...host,
+      isDefault: isFirst ? true : host.isDefault,
+    }).returning();
+    return created;
+  }
+
+  async updateHost(id: string, data: Partial<InsertSshHost>): Promise<SshHost | undefined> {
+    const [updated] = await db.update(sshHosts).set(data).where(eq(sshHosts.id, id)).returning();
+    return updated;
+  }
+
+  async deleteHost(id: string): Promise<void> {
+    await db.delete(sshHosts).where(eq(sshHosts.id, id));
+  }
+
+  async setDefaultHost(id: string): Promise<void> {
+    await db.update(sshHosts).set({ isDefault: false }).where(eq(sshHosts.isDefault, true));
+    await db.update(sshHosts).set({ isDefault: true }).where(eq(sshHosts.id, id));
   }
 }
 
-export const storage = new MemStorage();
+export const storage = new DatabaseStorage();
