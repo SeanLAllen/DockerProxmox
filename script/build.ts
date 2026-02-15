@@ -28,6 +28,7 @@ const allowlist = [
   "uuid",
   "ws",
   "xlsx",
+  "ssh2",
   "zod",
   "zod-validation-error",
 ];

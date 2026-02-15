@@ -37,6 +37,28 @@ DockerProxmox is a web-based Docker management interface designed for homelab en
 - `GET /api/networks` - List networks
 - `DELETE /api/networks/:id` - Remove network
 
+## Docker Deployment
+The project is fully containerized with the following files:
+- `Dockerfile` - Multi-stage build (build frontend + bundle backend into production image)
+- `docker-compose.yml` - Three services: app, PostgreSQL, nginx (TLS termination)
+- `nginx/nginx.conf` - Reverse proxy with HTTP->HTTPS redirect, self-signed cert support
+- `.dockerignore` - Keeps the image lean
+- `script/start.sh` - Startup script that pushes DB schema then starts the app
+
+### Quick Start
+```bash
+docker compose up -d
+```
+This starts:
+- **nginx** on ports 80 (redirects to 443) and 443 (self-signed TLS)
+- **app** on internal port 3000
+- **db** (PostgreSQL 16) with persistent volume
+- **certgen** (one-shot) generates a self-signed cert on first run
+
+### Environment Variables
+- `SESSION_SECRET` - Set in `.env` file or export before running compose
+- Database credentials default to `dockerproxmox` user/pass/db (change for production)
+
 ## User Preferences
 - Dark theme by default (homelab aesthetic)
 - Inter font for UI, JetBrains Mono for code/terminal
