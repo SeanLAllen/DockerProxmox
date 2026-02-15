@@ -1,0 +1,35 @@
+services:
+  certgen:
+    image: alpine/openssl
+    container_name: dockerproxmox-certgen
+    volumes:
+      - certs:/certs
+    entrypoint: >
+      sh -c "
+        if [ ! -f /certs/selfsigned.crt ]; then
+          openssl req -x509 -nodes -days 3650
+            -newkey rsa:2048
+            -keyout /certs/selfsigned.key
+            -out /certs/selfsigned.crt
+            -subj '/C=US/ST=Homelab/L=Local/O=DockerProxmox/CN=dockerproxmox.local';
+          echo 'Self-signed certificate generated.';
+        else
+          echo 'Certificate already exists, skipping.';
+        fi
+      "
+
+  nginx:
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./nginx/nginx-ssl.conf:/etc/nginx/nginx.conf:ro
+      - certs:/etc/nginx/certs:ro
+    depends_on:
+      app:
+        condition: service_started
+      certgen:
+        condition: service_completed_successfully
+
+volumes:
+  certs:
